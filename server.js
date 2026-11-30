@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { pool, init } = require('./db');
 const S = require('./lib/simulados');
+const C = require('./lib/cursos');
 const { importarInventario, importarQuestoes, garantirMateria, garantirTema } = require('./lib/importar');
 const { MATERIAS_PADRAO } = require('./lib/taxonomia');
 
@@ -483,7 +484,89 @@ app.get('/api/ranking', auth, h(async (req, res) => {
   res.json({ titulo: sim.rows[0].titulo, lista: lista.rows.map(fmt), eu: eu.rows[0] ? fmt(eu.rows[0]) : null, total: total.rows[0].n });
 }));
 
+// ----- oferta de cursos da Academia (lib/cursos.js) -----
+// local=resultado&tentativa=ID: curso da cidade/estado daquela prova · local=painel&uf=XX: estado escolhido no mapa
+const UF_OK = /^[A-Z]{2}$/;
+function cursoPublico(esc, local, nota) {
+  const c = esc.curso;
+  return {
+    motivo: esc.motivo, outros: esc.outros || 0, total: esc.total || 0,
+    curso: { slug: c.slug, titulo: c.titulo, cidade: c.cidade, uf: c.uf, descricao: c.descricao, imagem: c.imagem,
+      preco_pix: c.preco_pix, parcelas: c.parcelas, valor_parcela: c.valor_parcela, link: C.linkComUtm(c.url, local, esc.motivo, nota) },
+    vitrine: C.linkComUtm(`${C.SITE}/cursos/`, local, 'vitrine', nota),
+  };
+}
+app.get('/api/oferta', auth, h(async (req, res) => {
+  const local = req.query.local === 'painel' ? 'painel' : 'resultado';
+  const cfg = await C.lerConfig(pool);
+  if (!cfg.ativo || !cfg[local]) return res.json({ curso: null });
+  const cursos = await C.elegiveis(pool);
+  if (!cursos.length) return res.json({ curso: null });
+  let ctx = {}, nota = null, tentativa = null;
+  if (local === 'resultado') {
+    tentativa = Number(req.query.tentativa) || 0;
+    ctx = (await C.contextoTentativa(pool, req.alunoId, tentativa)) || {};
+    const t = await pool.query('SELECT nota, array_length(ordem,1) AS total FROM tentativas WHERE id = $1 AND aluno_id = $2', [tentativa, req.alunoId]);
+    if (t.rows[0] && t.rows[0].total) nota = Math.round(100 * Math.max(0, t.rows[0].nota) / t.rows[0].total);
+  }
+  const extras = [];
+  const ufMapa = String(req.query.uf || '').toUpperCase();
+  if (UF_OK.test(ufMapa)) extras.push(ufMapa);
+  extras.push(...await C.ufsHistorico(pool, req.alunoId));
+  if (local === 'painel' && !ctx.uf && extras.length) ctx = { uf: extras.shift() };
+  const esc = C.escolher(cursos, cfg, ctx, extras);
+  if (!esc) return res.json({ curso: null });
+  pool.query(`INSERT INTO oferta_eventos (aluno_id, curso_slug, tipo, local, motivo, tentativa_id) VALUES ($1,$2,'exibicao',$3,$4,$5)`,
+    [req.alunoId, esc.curso.slug, local, esc.motivo, tentativa]).catch(e => console.error('oferta:', e.message));
+  res.json({ ...cursoPublico(esc, local, nota), contexto: { uf: ctx.uf || null, municipio: ctx.municipio || null }, nota });
+}));
+app.post('/api/oferta/clique', auth, h(async (req, res) => {
+  const b = req.body || {};
+  const slug = String(b.slug || '').slice(0, 120);
+  const ok = await pool.query('SELECT 1 FROM cursos_academia WHERE slug = $1', [slug]);
+  if (!ok.rows[0]) return erro(res, 'Curso não encontrado.', 404);
+  await pool.query(`INSERT INTO oferta_eventos (aluno_id, curso_slug, tipo, local, motivo, tentativa_id) VALUES ($1,$2,'clique',$3,$4,$5)`,
+    [req.alunoId, slug, b.local === 'painel' ? 'painel' : 'resultado', String(b.motivo || '').slice(0, 20) || null, Number(b.tentativa) || null]);
+  res.json({ ok: true });
+}));
+
 // ================= administração (Authorization: Bearer ADMIN_TOKEN) =================
+app.get('/api/admin/cursos', admin, h(async (req, res) => {
+  const [cursos, cfg, sync] = await Promise.all([
+    pool.query(`SELECT c.*, c.preco_pix::float AS preco_pix, c.valor_parcela::float AS valor_parcela,
+                  ${C.OFERECIDO} AS oferecido,
+                  COALESCE(e.exib, 0) AS exibicoes_30d, COALESCE(e.cliq, 0) AS cliques_30d
+                FROM cursos_academia c
+                LEFT JOIN (SELECT curso_slug, count(*) FILTER (WHERE tipo = 'exibicao')::int AS exib, count(*) FILTER (WHERE tipo = 'clique')::int AS cliq
+                           FROM oferta_eventos WHERE em > now() - interval '30 days' GROUP BY 1) e ON e.curso_slug = c.slug
+                ORDER BY oferecido DESC, c.uf, c.cidade`),
+    C.lerConfig(pool),
+    pool.query(`SELECT valor FROM config WHERE chave = 'cursos_sync'`),
+  ]);
+  res.json({ config: cfg, sincronizacao: sync.rows[0] ? sync.rows[0].valor : null, cursos: cursos.rows });
+}));
+app.post('/api/admin/cursos/sincronizar', admin, h(async (req, res) => {
+  try { res.json(await C.sincronizar(pool)); } catch (e) { erro(res, 'Falha ao ler o site: ' + e.message, 502); }
+}));
+app.put('/api/admin/cursos/:slug', admin, h(async (req, res) => {
+  const modo = String((req.body || {}).modo || '');
+  if (!['auto', 'sempre', 'nunca'].includes(modo)) return erro(res, 'modo deve ser auto, sempre ou nunca.');
+  const r = await pool.query('UPDATE cursos_academia SET modo = $2 WHERE slug = $1 RETURNING slug, modo', [req.params.slug, modo]);
+  if (!r.rows[0]) return erro(res, 'Curso não encontrado.', 404);
+  res.json(r.rows[0]);
+}));
+app.put('/api/admin/oferta', admin, h(async (req, res) => res.json(await C.salvarConfig(pool, req.body || {}))));
+// prévia: que curso aparece para uma prova (simulado=slug) ou um estado/cidade
+app.get('/api/admin/oferta/previa', admin, h(async (req, res) => {
+  let ctx = { uf: UF_OK.test(String(req.query.uf || '').toUpperCase()) ? String(req.query.uf).toUpperCase() : null, municipio: req.query.municipio || null };
+  if (req.query.simulado) {
+    const s = await pool.query('SELECT meta FROM simulados WHERE slug = $1', [String(req.query.simulado)]);
+    if (s.rows[0] && s.rows[0].meta && s.rows[0].meta.uf) ctx = { uf: String(s.rows[0].meta.uf).toUpperCase(), municipio: s.rows[0].meta.municipio || null };
+  }
+  const esc = C.escolher(await C.elegiveis(pool), await C.lerConfig(pool), ctx, []);
+  res.json({ contexto: ctx, ...(esc ? cursoPublico(esc, 'previa', null) : { curso: null }) });
+}));
+
 app.get('/api/admin/resumo', admin, h(async (req, res) => {
   const q = sql => pool.query(sql).then(r => r.rows);
   const [itens, materias, simulados, concursos, alunos, comentarios] = await Promise.all([
@@ -717,6 +800,12 @@ if (require.main === module) {
     .then(() => S.atualizarContagens(pool))
     .then(() => {
       setInterval(() => S.atualizarContagens(pool).catch(e => console.error('recontagem:', e.message)), 15 * 60e3).unref();
+      // cursos do site: lê na subida e de hora em hora (curso novo aparece sozinho)
+      if (process.env.CURSOS_SYNC !== 'off') {
+        const sinc = () => C.sincronizar(pool).catch(e => console.error('cursos:', e.message));
+        setTimeout(sinc, 5e3).unref();
+        setInterval(sinc, 60 * 60e3).unref();
+      }
       app.listen(PORT, () => console.log(`Simulados Academia de Polícia rodando na porta ${PORT}`));
     })
     .catch(e => { console.error(e); process.exit(1); });

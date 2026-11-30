@@ -35,7 +35,7 @@
   <header class="topo">
     <div class="in">
       <a class="marca-ap" href="/admin"><img src="https://academiadepolicia.com.br/wp-content/uploads/2026/04/brasao-academia-de-policia-em-fundo.png" alt=""><b>Academia de Polícia<small>Revisão de questões</small></b></a>
-      <nav class="seg adm-abas" id="abas"><button data-aba="questoes" class="on">Questões</button><button data-aba="simulados">Simulados</button></nav>
+      <nav class="seg adm-abas" id="abas"><button data-aba="questoes" class="on">Questões</button><button data-aba="simulados">Simulados</button><button data-aba="cursos">Cursos</button></nav>
       <span class="sp"></span>
       <span class="ola" id="resumo"></span>
       <button class="btn btn-linha btn-sm" id="gerar" title="Recria o catálogo automático: prova real, banca, matéria e tema"><span class="ms">autorenew</span>Gerar catálogo</button>
@@ -90,10 +90,31 @@
     </section>
     <section class="adm-editor card" id="sim-form"></section>
   </main>
+
+  <main class="pagina oculto" id="aba-cursos">
+    <section class="card">
+      <h3><span class="ms">sell</span>Oferta de cursos nos simulados</h3>
+      <p class="sub">Os cursos vêm sozinhos do site (vitrine /cursos e páginas de preparação tática), de hora em hora. Curso lançado entra ativo na hora; para tirar, escolha "Desligado" na lista. Quando um curso sai da vitrine do site, ele sai da oferta sozinho. Ao terminar um simulado, o aluno vê o curso da cidade da prova; se não houver, o do estado; depois, o do estado que ele mais estuda.</p>
+      <div class="cur-cfg" id="cur-cfg"></div>
+    </section>
+    <section class="card" style="margin-top:18px">
+      <div class="cur-topo"><h3 style="margin:0"><span class="ms">school</span>Cursos do site</h3><span class="sp"></span>
+        <span class="ola" id="cur-sync"></span>
+        <button class="btn btn-linha btn-sm" id="cur-sinc"><span class="ms">sync</span>Ler o site agora</button></div>
+      <div id="cur-lista"></div>
+    </section>
+    <section class="card" style="margin-top:18px">
+      <h3><span class="ms">preview</span>Prévia</h3>
+      <div class="cur-prev"><input id="prev-uf" maxlength="2" placeholder="UF" aria-label="UF"><input id="prev-cid" placeholder="Cidade (opcional)" aria-label="Cidade">
+        <button class="btn btn-linha btn-sm" id="prev-ver">Ver o que aparece</button></div>
+      <div id="prev-res" class="sub" style="margin-top:12px"></div>
+    </section>
+  </main>
 </div>
 
 <script src="/ui.js"></script>
 <script src="/admin.js"></script>
 <script src="/admin-simulados.js"></script>
+<script src="/admin-cursos.js"></script>
 </body>
 </html>

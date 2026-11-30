@@ -42,6 +42,7 @@ async function carregar() {
   };
   if (avisos[R.motivo_fim]) { $('#r-aviso').textContent = avisos[R.motivo_fim]; $('#r-aviso').classList.remove('oculto'); }
   anel($('#ring'), R.nota, R.total, R.erroAnula ? 'nota líquida' : 'acertos');
+  montarOferta($('#oferta'), 'resultado', { tentativa: R.id });
   renderTreino($('#treino'), R.por_materia);
   renderBarras($('#materias'), R.por_materia, null, false);
   renderFoco($('#bem'), $('#mal'), R.por_tema, R.dicas);

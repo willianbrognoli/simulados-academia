@@ -229,7 +229,9 @@ $('#abas').addEventListener('click', e => {
   $$('#abas button').forEach(x => x.classList.toggle('on', x === b));
   $('#tela-painel > main.adm:not(#aba-simulados)').classList.toggle('oculto', b.dataset.aba !== 'questoes');
   $('#aba-simulados').classList.toggle('oculto', b.dataset.aba !== 'simulados');
+  $('#aba-cursos').classList.toggle('oculto', b.dataset.aba !== 'cursos');
   if (b.dataset.aba === 'simulados' && window.abrirSimulados) window.abrirSimulados();
+  if (b.dataset.aba === 'cursos' && window.abrirCursos) window.abrirCursos();
 });
 
 iniciar();

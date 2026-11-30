@@ -27,6 +27,8 @@ async function carregar() {
   montarPatente();
   montarMapa();
   montarAcademia();
+  let ufSalva = ''; try { ufSalva = localStorage.getItem('uf') || ''; } catch (e) {}
+  montarOferta($('#oferta'), 'painel', ufSalva ? { uf: ufSalva } : {});
   montarCatalogo();
   if (!ME.tentativaAberta) renderTreino($('#treino'), DES.porMateria);
   renderBarras($('#materias'), DES.porMateria, null, false);
@@ -105,7 +107,10 @@ function escolherUF(uf, rolar = true) {
   $('#brasil').dataset.regiao = reg || '';
   $$('#brasil .uf').forEach(b => b.classList.toggle('reg', !!reg && REGIOES[reg].includes(b.dataset.uf)));
   listarCidades();
-  if (rolar) $('#cidades').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (rolar) { // o aluno escolheu um estado no mapa: a oferta passa a mostrar o curso dele
+    montarOferta($('#oferta'), 'painel', { uf });
+    $('#cidades').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function listarCidades() {

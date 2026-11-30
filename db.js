@@ -162,6 +162,45 @@ ALTER TABLE simulados ADD CONSTRAINT simulados_tipo_check CHECK (tipo IN ('prova
 CREATE UNIQUE INDEX IF NOT EXISTS tentativas_uma_aberta ON tentativas (aluno_id) WHERE finalizada_em IS NULL;
 CREATE INDEX IF NOT EXISTS tentativas_aluno ON tentativas (aluno_id, iniciada_em DESC);
 CREATE INDEX IF NOT EXISTS tentativas_ranking ON tentativas (simulado_id, nota DESC, duracao_seg) WHERE finalizada_em IS NOT NULL;
+
+-- ===================== oferta de cursos (30/11/2026) =====================
+-- Cursos do site academiadepolicia.com.br, sincronizados sozinhos (lib/cursos.js). "no_site" = aparece na vitrine
+-- de preparações táticas do site; "modo" é o controle manual do admin: auto (segue o site), sempre, nunca.
+CREATE TABLE IF NOT EXISTS cursos_academia (
+  slug          TEXT PRIMARY KEY,
+  url           TEXT NOT NULL,
+  cidade        TEXT NOT NULL,
+  uf            CHAR(2) NOT NULL,
+  titulo        TEXT NOT NULL,
+  descricao     TEXT,
+  imagem        TEXT,
+  preco_pix     NUMERIC(10,2),
+  parcelas      INT,
+  valor_parcela NUMERIC(10,2),
+  no_site       BOOLEAN NOT NULL DEFAULT false,
+  publicado     BOOLEAN NOT NULL DEFAULT true,
+  modo          TEXT NOT NULL DEFAULT 'auto' CHECK (modo IN ('auto', 'sempre', 'nunca')),
+  primeiro_visto TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- já apareceu na vitrine alguma vez: curso novo entra ativo assim que a página é publicada; quando sai da vitrine
+-- (edital encerrado), sai da oferta sozinho. O admin pode forçar (modo sempre/nunca) a qualquer momento.
+ALTER TABLE cursos_academia ADD COLUMN IF NOT EXISTS esteve_na_vitrine BOOLEAN NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS oferta_eventos (
+  id           BIGSERIAL PRIMARY KEY,
+  aluno_id     INT REFERENCES alunos(id) ON DELETE SET NULL,
+  curso_slug   TEXT NOT NULL,
+  tipo         TEXT NOT NULL CHECK (tipo IN ('exibicao', 'clique')),
+  local        TEXT NOT NULL,            -- resultado | painel
+  motivo       TEXT,                     -- cidade | estado | historico | vitrine
+  tentativa_id INT,
+  em           TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS oferta_eventos_curso ON oferta_eventos (curso_slug, tipo, em DESC);
+CREATE TABLE IF NOT EXISTS config (
+  chave  TEXT PRIMARY KEY,
+  valor  JSONB NOT NULL
+);
 `;
 
 async function semearTaxonomia(db) {
