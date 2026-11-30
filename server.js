@@ -648,7 +648,8 @@ app.get('/api/admin/itens', admin, h(async (req, res) => {
     pool.query(`SELECT count(*)::int AS n ${base}`, p),
     pool.query(`SELECT i.codigo, i.status, i.formato, i.numero_original, i.enunciado, i.alternativas, i.gabarito, i.escopo, i.escopo_local,
             i.alertas, i.comentario, i.comentario_status, i.comentario_nota, i.motivo_remocao, m.nome AS materia, t.nome AS tema, tb.conteudo AS texto_base,
-            c.slug AS concurso, c.municipio, c.uf, c.ano, b.nome AS banca, p.arquivo
+            c.slug AS concurso, c.municipio, c.uf, c.ano, b.nome AS banca, p.arquivo,
+            c.orgao, c.cargo, c.escolaridade, c.link_origem, p.caderno, i.numero_original AS numero, i.gabarito_fonte, i.leis_citadas, i.midia, i.subtema, i.atualizado_em
      ${base} ORDER BY c.slug, i.numero_original, i.codigo LIMIT ${lim} OFFSET ${off}`, p)]);
   res.json({ total: tot.rows[0].n, itens: rows });
 }));
